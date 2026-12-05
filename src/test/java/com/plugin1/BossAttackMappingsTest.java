@@ -150,4 +150,47 @@ public class BossAttackMappingsTest
 		assertEquals(2, Plugin1Plugin.cyclesToTicks(31));
 		assertEquals(4, Plugin1Plugin.cyclesToTicks(100));
 	}
+
+	@Test
+	public void jadSecondaryConfirmsMatchingAnimButRejectsStaleMismatch()
+	{
+		int animTick = 100;
+		int grace = BossAttackMappings.JAD_ANIM_DISPLAY_TICKS + BossAttackMappings.JAD_SECONDARY_GRACE_TICKS;
+
+		// Matching spit after magic anim — accept.
+		assertTrue(Plugin1Plugin.shouldAcceptJadSecondary(
+			PrayerStyle.MAGIC, PrayerStyle.MAGIC, animTick, PrayerStyle.MAGIC, 90, animTick + 2));
+
+		// Spit-follow / late rock-smash mapped to Missiles while Magic was the last anim — reject
+		// (this is the premature Magic → Range flicker after an attack ends).
+		assertFalse(Plugin1Plugin.shouldAcceptJadSecondary(
+			PrayerStyle.MAGIC, PrayerStyle.MAGIC, animTick, PrayerStyle.MISSILES, 60, animTick + 3));
+		assertFalse(Plugin1Plugin.shouldAcceptJadSecondary(
+			null, PrayerStyle.MAGIC, animTick, PrayerStyle.MISSILES, Integer.MAX_VALUE, animTick + grace));
+
+		// Dying projectile after prune — reject even if styles would otherwise match.
+		assertFalse(Plugin1Plugin.shouldAcceptJadSecondary(
+			PrayerStyle.MAGIC, PrayerStyle.MAGIC, animTick, PrayerStyle.MAGIC, 0, animTick + 1));
+		assertFalse(Plugin1Plugin.shouldAcceptJadSecondary(
+			null, PrayerStyle.MISSILES, animTick, PrayerStyle.MISSILES, -10, animTick + 1));
+	}
+
+	@Test
+	public void jadSecondaryAllowsFreshCueWhenAnimMissedAndOverlayBlank()
+	{
+		// Cold start: blank overlay, no recent conflicting anim, fresh travel — accept.
+		assertTrue(Plugin1Plugin.shouldAcceptJadSecondary(
+			null, null, 0, PrayerStyle.MISSILES, 120, 50));
+
+		// Blank overlay after grace window of a different style — fresh projectile OK.
+		int oldAnimTick = 10;
+		int later = oldAnimTick + BossAttackMappings.JAD_ANIM_DISPLAY_TICKS
+			+ BossAttackMappings.JAD_SECONDARY_GRACE_TICKS + 1;
+		assertTrue(Plugin1Plugin.shouldAcceptJadSecondary(
+			null, PrayerStyle.MAGIC, oldAnimTick, PrayerStyle.MISSILES, 90, later));
+
+		// GFX confirm of recent range anim with blank/active matching style — accept.
+		assertTrue(Plugin1Plugin.shouldAcceptJadSecondary(
+			PrayerStyle.MISSILES, PrayerStyle.MISSILES, 200, PrayerStyle.MISSILES, Integer.MAX_VALUE, 201));
+	}
 }

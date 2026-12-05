@@ -11,8 +11,12 @@ import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.ImageComponent;
 
 /**
- * Draws the single relevant Protect from Melee / Magic / Missiles icon in the
- * top-left when {@link Plugin1Plugin} has an active boss-attack style.
+ * Draws the single relevant Protect from Melee / Magic / Missiles icon when
+ * {@link Plugin1Plugin} has an active boss-attack style (or preview is on).
+ * <p>
+ * Movable + snappable: hold Alt and drag; {@link net.runelite.client.ui.overlay.OverlayManager}
+ * persists preferred location/position via ConfigManager. Right-click → Reset restores the
+ * configured snap corner.
  */
 class Plugin1PrayerOverlay extends OverlayPanel
 {
@@ -33,6 +37,30 @@ class Plugin1PrayerOverlay extends OverlayPanel
 		this.spriteManager = spriteManager;
 		setPosition(OverlayPosition.TOP_LEFT);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
+		// Explicit: TOP_LEFT already enables these via setPosition; keep them on if position changes.
+		setMovable(true);
+		setSnappable(true);
+		setResettable(true);
+	}
+
+	/**
+	 * Stable OverlayManager persistence key (runelite config group).
+	 */
+	@Override
+	public String getName()
+	{
+		return "Plugin1PrayerOverlay";
+	}
+
+	void applyPlacement(PrayerOverlayPlacement placement)
+	{
+		if (placement == null)
+		{
+			placement = PrayerOverlayPlacement.TOP_LEFT;
+		}
+		setPosition(placement.toOverlayPosition());
+		setMovable(true);
+		setSnappable(true);
 	}
 
 	void preloadSprites()
@@ -53,7 +81,12 @@ class Plugin1PrayerOverlay extends OverlayPanel
 		PrayerStyle style = plugin.getActivePrayerStyle();
 		if (style == null)
 		{
-			return null;
+			if (!config.prayerOverlayPreview())
+			{
+				return null;
+			}
+			// Preview handle for Alt-drag between attacks.
+			style = PrayerStyle.MAGIC;
 		}
 
 		BufferedImage image = spriteFor(style);

@@ -25,10 +25,17 @@ final class BossAttackMappings
 	static final int DEFAULT_ANIM_DISPLAY_TICKS = 6;
 
 	/**
-	 * Jad-family delayed projectile: keep icon up through fireball/boulder travel.
-	 * Fight Caves hit is ~2t after anim; Inferno ~3t — hold longer so the icon survives travel.
+	 * Jad-family delayed attack: keep icon up through fireball/boulder travel after the anim tell.
+	 * Fight Caves hit is ~2t after anim; Inferno ~3t. Kept short enough that the icon clears in the
+	 * gap before the next attack (Jad attack speed 8t) instead of lingering into stale secondary cues.
 	 */
-	static final int JAD_ANIM_DISPLAY_TICKS = 10;
+	static final int JAD_ANIM_DISPLAY_TICKS = 6;
+
+	/**
+	 * Extra ticks after a Jad anim during which matching projectile/GFX may confirm that style,
+	 * and mismatched secondaries are treated as stale (e.g. spit-follow / late rock-smash).
+	 */
+	static final int JAD_SECONDARY_GRACE_TICKS = 2;
 
 	/** Sotetseg melee queue (~6t in Microbot helpers). */
 	static final int SOTETSEG_MELEE_DISPLAY_TICKS = 6;
