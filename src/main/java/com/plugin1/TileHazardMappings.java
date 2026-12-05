@@ -112,6 +112,7 @@ final class TileHazardMappings
 		aoe.put(SpotanimID.VFX_MAD_ANGEL_ATTACK_BOMB_THROW_PROJECTILE, 1);
 
 		// TODO: Araxxor acid, DT2 shadows/axes/tentacles, Sol molten sand — live dump
+		// Jad (Fight Caves / Inferno) intentionally omitted: prayer-only fight, no tile AoE overlays.
 
 		PROJECTILE_AOE = Collections.unmodifiableMap(aoe);
 		PROJECTILE_LINGER = Collections.unmodifiableMap(linger);

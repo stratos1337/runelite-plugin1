@@ -27,11 +27,23 @@ public interface Plugin1Config extends Config
 	}
 
 	@ConfigItem(
-		keyName = "tileIndicators",
-		name = "Tile movement indicators",
-		description = "Highlight dangerous / safe tiles for boss and slayer movement mechanics (acid, poison, tornadoes, etc.)",
+		keyName = "prayerIndicators",
+		name = "Prayer protection indicators",
+		description = "Show Protect from Melee / Magic / Missiles icon for known boss attack tells (Jad, Inferno, raids, etc.)",
 		section = overlaysSection,
 		position = 1
+	)
+	default boolean prayerIndicators()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "tileIndicators",
+		name = "Tile movement indicators",
+		description = "Highlight dangerous / safe tiles for boss and slayer movement mechanics (acid, poison, tornadoes, etc.). Jad is prayer-only — no tile hazards are wired for Fight Caves / Inferno Jad.",
+		section = overlaysSection,
+		position = 2
 	)
 	default boolean tileIndicators()
 	{

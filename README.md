@@ -4,8 +4,8 @@ A sideloadable RuneLite plugin starter scaffolded from the official [example-plu
 
 ## Features
 
-- **Prayer protection overlay** — top-left Protect from Melee / Magic / Missiles icon on known boss attack anims/projectiles.
-- **Tile movement indicators** (`OverlayLayer.ABOVE_SCENE`) — highlights dangerous / safe tiles for boss and slayer movement mechanics while they are active.
+- **Prayer protection overlay** — top-left Protect from Melee / Magic / Missiles icon on known boss attack anims/projectiles (incl. Fight Caves TzTok-Jad + Inferno JalTok-Jad).
+- **Tile movement indicators** (`OverlayLayer.ABOVE_SCENE`) — highlights dangerous / safe tiles for boss and slayer movement mechanics while they are active. **Jad is prayer-only** — there are no tile hazard overlays for Fight Caves / Inferno Jad (the fight is overhead-prayer based).
 
 ### Tile mechanics currently wired
 
@@ -49,7 +49,7 @@ Jagex account login: follow [Using Jagex Accounts](https://github.com/runelite/r
    - **Nightmare** — red spore footprints, green blossom/safe segments, cyan husks.
 4. Optional: enable **Developer Tools → Graphics objects / Game objects** to verify IDs against the overlays.
 
-Prayer overlay continues to work independently (top-left style icon).
+Prayer overlay continues to work independently (top-left style icon). For **Jad**, enable **Prayer protection indicators** (on by default): icons fire from attack animations (2652/2655/2656 or Inferno 7590/7592/7593), spit projectiles 448/449 (even when not actor-targeted), and Fight Caves range GFX 451.
 
 Alternatively, enable Developer Mode in the RuneLite client and sideload the plugin from the Plugin Hub external plugins flow, or use `./gradlew shadowJar` and load the built jar.
 
