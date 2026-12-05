@@ -2,8 +2,11 @@ package com.plugin1;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import net.runelite.api.gameval.AnimationID;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.SpotanimID;
 
 /**
@@ -21,8 +24,11 @@ final class BossAttackMappings
 	 */
 	static final int DEFAULT_ANIM_DISPLAY_TICKS = 6;
 
-	/** Jad-family delayed projectile: keep icon up through fireball/boulder travel. */
-	static final int JAD_ANIM_DISPLAY_TICKS = 8;
+	/**
+	 * Jad-family delayed projectile: keep icon up through fireball/boulder travel.
+	 * Fight Caves hit is ~2t after anim; Inferno ~3t — hold longer so the icon survives travel.
+	 */
+	static final int JAD_ANIM_DISPLAY_TICKS = 10;
 
 	/** Sotetseg melee queue (~6t in Microbot helpers). */
 	static final int SOTETSEG_MELEE_DISPLAY_TICKS = 6;
@@ -39,26 +45,53 @@ final class BossAttackMappings
 	private static final Map<Integer, PrayerStyle> ANIMATION_STYLES;
 	private static final Map<Integer, Integer> ANIMATION_DISPLAY_TICKS;
 	private static final Map<Integer, PrayerStyle> PROJECTILE_STYLES;
+	private static final Map<Integer, PrayerStyle> GRAPHICS_STYLES;
+	private static final Set<Integer> JAD_NPC_IDS;
+	private static final Set<Integer> JAD_PROJECTILE_IDS;
+	private static final Set<Integer> JAD_ATTACK_ANIMATIONS;
 
 	static
 	{
 		Map<Integer, PrayerStyle> anim = new HashMap<>();
 		Map<Integer, Integer> animTicks = new HashMap<>();
 		Map<Integer, PrayerStyle> proj = new HashMap<>();
+		Map<Integer, PrayerStyle> gfx = new HashMap<>();
+		Set<Integer> jadNpcs = new HashSet<>();
+		Set<Integer> jadProjs = new HashSet<>();
+		Set<Integer> jadAnims = new HashSet<>();
 
 		// --- Fight Caves / Inferno / Colosseum (Confirmed) ---
-		// TzTok-Jad
-		putAnim(anim, animTicks, 2652, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS); // TZTOK_JAD_RANGE
-		putAnim(anim, animTicks, 2655, PrayerStyle.MELEE, JAD_ANIM_DISPLAY_TICKS);
-		putAnim(anim, animTicks, net.runelite.api.AnimationID.TZTOK_JAD_MAGIC_ATTACK, PrayerStyle.MAGIC, JAD_ANIM_DISPLAY_TICKS); // 2656
-		putAnim(anim, animTicks, net.runelite.api.AnimationID.TZTOK_JAD_RANGE_ATTACK, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS); // 2652
+		// TzTok-Jad attack tells. Cache gamevals name these LORDMAGMUS_*; deprecated
+		// AnimationID still labels them TZTOK_JAD_* (2652 range / 2655 melee / 2656 mage).
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.LORDMAGMUS_SMASH, PrayerStyle.MISSILES); // 2652
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.LORDMAGMUS_ATTACK, PrayerStyle.MELEE); // 2655
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.LORDMAGMUS_FIRE, PrayerStyle.MAGIC); // 2656
+		putJadAnim(anim, animTicks, jadAnims, net.runelite.api.AnimationID.TZTOK_JAD_RANGE_ATTACK, PrayerStyle.MISSILES);
+		putJadAnim(anim, animTicks, jadAnims, net.runelite.api.AnimationID.TZTOK_JAD_MAGIC_ATTACK, PrayerStyle.MAGIC);
 
-		// JalTok-Jad
-		putAnim(anim, animTicks, 7590, PrayerStyle.MELEE, JAD_ANIM_DISPLAY_TICKS);
-		putAnim(anim, animTicks, 7592, PrayerStyle.MAGIC, JAD_ANIM_DISPLAY_TICKS);
-		putAnim(anim, animTicks, 7593, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS);
-		proj.put(448, PrayerStyle.MAGIC);
-		proj.put(449, PrayerStyle.MISSILES);
+		// JalTok-Jad (Inferno) — same delayed pray-on-animation pattern
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.JALTOKJAD_ATTACK_MELEE, PrayerStyle.MELEE); // 7590
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.JALTOKJAD_ATTACK_MAGIC, PrayerStyle.MAGIC); // 7592
+		putJadAnim(anim, animTicks, jadAnims, AnimationID.JALTOKJAD_ATTACK_RANGED, PrayerStyle.MISSILES); // 7593
+
+		// Jad mage/range spit projectiles. These are often location-targeted (no TargetActor),
+		// so Plugin1Plugin must not require local-player interacting for these IDs.
+		proj.put(SpotanimID.TZHAAR_FIRE_SPIT_TRAVEL, PrayerStyle.MAGIC); // 448
+		proj.put(SpotanimID.TZHAAR_FIRE_SPIT_FOLLOW_TRAVEL, PrayerStyle.MISSILES); // 449 Inferno range
+		jadProjs.add(SpotanimID.TZHAAR_FIRE_SPIT_TRAVEL);
+		jadProjs.add(SpotanimID.TZHAAR_FIRE_SPIT_FOLLOW_TRAVEL);
+
+		// Fight Caves ranged boulder is a spotanim/GFX (451), not projectile 449.
+		gfx.put(SpotanimID.TZHAAR_ROCK_SMASH, PrayerStyle.MISSILES); // 451
+
+		// Known Jad NPC IDs (Fight Caves, Inferno, Ket-Rak challenge, Deadman breach).
+		jadNpcs.add(NpcID.TZHAAR_FIGHTCAVE_SWARM_BOSS); // 3127 TzTok-Jad
+		jadNpcs.add(NpcID.CLANCUP_TZHAAR_FIGHTCAVE_SWARM_BOSS); // 6506
+		jadNpcs.add(NpcID.INFERNO_JAD); // 7700
+		jadNpcs.add(NpcID.INFERNO_JAD_FINALWAVE); // 7704
+		jadNpcs.add(NpcID.JAD_CHALLENGE_JAD); // 10623
+		jadNpcs.add(NpcID.DEADMAN_BREACH_JAD); // 13661
+		jadNpcs.add(NpcID.DEADMAN_ALL_STARS_MISSION_JAD); // 15699
 
 		// Jal-Ak / Jal-AkRek
 		putAnim(anim, animTicks, 7582, PrayerStyle.MELEE, DEFAULT_ANIM_DISPLAY_TICKS);
@@ -235,6 +268,10 @@ final class BossAttackMappings
 		ANIMATION_STYLES = Collections.unmodifiableMap(anim);
 		ANIMATION_DISPLAY_TICKS = Collections.unmodifiableMap(animTicks);
 		PROJECTILE_STYLES = Collections.unmodifiableMap(proj);
+		GRAPHICS_STYLES = Collections.unmodifiableMap(gfx);
+		JAD_NPC_IDS = Collections.unmodifiableSet(jadNpcs);
+		JAD_PROJECTILE_IDS = Collections.unmodifiableSet(jadProjs);
+		JAD_ATTACK_ANIMATIONS = Collections.unmodifiableSet(jadAnims);
 	}
 
 	private BossAttackMappings()
@@ -256,6 +293,30 @@ final class BossAttackMappings
 		return PROJECTILE_STYLES.get(projectileId);
 	}
 
+	static PrayerStyle styleForGraphics(int spotanimId)
+	{
+		return GRAPHICS_STYLES.get(spotanimId);
+	}
+
+	/**
+	 * Jad spit projectiles are often aimed at a tile rather than {@code TargetActor}.
+	 * When true, prayer activation must not require {@code targetsLocalPlayer}.
+	 */
+	static boolean isJadProjectile(int projectileId)
+	{
+		return JAD_PROJECTILE_IDS.contains(projectileId);
+	}
+
+	static boolean isJadNpc(int npcId)
+	{
+		return JAD_NPC_IDS.contains(npcId);
+	}
+
+	static boolean isJadAttackAnimation(int animationId)
+	{
+		return JAD_ATTACK_ANIMATIONS.contains(animationId);
+	}
+
 	static Map<Integer, PrayerStyle> animationStyles()
 	{
 		return ANIMATION_STYLES;
@@ -264,6 +325,22 @@ final class BossAttackMappings
 	static Map<Integer, PrayerStyle> projectileStyles()
 	{
 		return PROJECTILE_STYLES;
+	}
+
+	static Set<Integer> jadNpcIds()
+	{
+		return JAD_NPC_IDS;
+	}
+
+	private static void putJadAnim(
+		Map<Integer, PrayerStyle> styles,
+		Map<Integer, Integer> ticks,
+		Set<Integer> jadAnims,
+		int animationId,
+		PrayerStyle style)
+	{
+		putAnim(styles, ticks, animationId, style, JAD_ANIM_DISPLAY_TICKS);
+		jadAnims.add(animationId);
 	}
 
 	private static void putAnim(

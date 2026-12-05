@@ -3,6 +3,8 @@ package com.plugin1;
 import com.google.inject.Provides;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -101,11 +103,18 @@ public class Plugin1Plugin extends Plugin
 	@Nullable
 	private String olmPowerHint;
 
+	/**
+	 * Per-NPC last Jad attack animation handled on the GameTick scan.
+	 * Belt-and-suspenders with {@link AnimationChanged} for Fight Caves / Inferno Jad.
+	 */
+	private final Map<Integer, Integer> jadLastHandledAnim = new HashMap<>();
+
 	@Override
 	protected void startUp() throws Exception
 	{
 		clearActiveStyle();
 		clearTileState();
+		prayerOverlay.preloadSprites();
 		overlayManager.add(prayerOverlay);
 		overlayManager.add(tileOverlay);
 		log.debug("Plugin1 started!");
@@ -200,17 +209,28 @@ public class Plugin1Plugin extends Plugin
 			return;
 		}
 
-		int animationId = actor.getAnimation();
+		NPC npc = (NPC) actor;
+		int animationId = npc.getAnimation();
 
 		if (config.tileIndicators() && TileHazardMappings.isMechanicActiveAnimation(animationId))
 		{
 			mechanicActiveUntilTick = client.getTickCount() + MECHANIC_ACTIVE_TICKS;
 		}
 
+		if (!config.prayerIndicators())
+		{
+			return;
+		}
+
 		PrayerStyle style = BossAttackMappings.styleForAnimation(animationId);
 		if (style == null)
 		{
 			return;
+		}
+
+		if (BossAttackMappings.isJadNpc(npc.getId()))
+		{
+			jadLastHandledAnim.put(npc.getIndex(), animationId);
 		}
 
 		int ticks = BossAttackMappings.displayTicksForAnimation(animationId);
@@ -223,12 +243,17 @@ public class Plugin1Plugin extends Plugin
 		Projectile projectile = event.getProjectile();
 
 		// Prayer path (deduped separately from tile path).
-		if (seenPrayerProjectiles.add(projectile))
+		if (config.prayerIndicators() && seenPrayerProjectiles.add(projectile))
 		{
-			PrayerStyle style = BossAttackMappings.styleForProjectile(projectile.getId());
-			if (style != null && targetsLocalPlayer(projectile))
+			int projectileId = projectile.getId();
+			PrayerStyle style = BossAttackMappings.styleForProjectile(projectileId);
+			// Jad spit (448/449) is often tile-aimed with no TargetActor — still pray it.
+			if (style != null && (BossAttackMappings.isJadProjectile(projectileId) || targetsLocalPlayer(projectile)))
 			{
-				activateStyle(style, cyclesToTicks(projectile.getRemainingCycles()));
+				int ticks = BossAttackMappings.isJadProjectile(projectileId)
+					? Math.max(cyclesToTicks(projectile.getRemainingCycles()), BossAttackMappings.JAD_ANIM_DISPLAY_TICKS)
+					: cyclesToTicks(projectile.getRemainingCycles());
+				activateStyle(style, ticks);
 			}
 		}
 
@@ -298,12 +323,24 @@ public class Plugin1Plugin extends Plugin
 	@Subscribe
 	public void onGraphicsObjectCreated(GraphicsObjectCreated event)
 	{
+		GraphicsObject go = event.getGraphicsObject();
+		int gfxId = go.getId();
+
+		// Fight Caves Jad ranged boulder is GFX 451 (TZHAAR_ROCK_SMASH), not a projectile.
+		if (config.prayerIndicators())
+		{
+			PrayerStyle gfxStyle = BossAttackMappings.styleForGraphics(gfxId);
+			if (gfxStyle != null)
+			{
+				activateStyle(gfxStyle, BossAttackMappings.JAD_ANIM_DISPLAY_TICKS);
+			}
+		}
+
 		if (!config.tileIndicators())
 		{
 			return;
 		}
-		GraphicsObject go = event.getGraphicsObject();
-		if (TileHazardMappings.isDangerGraphics(go.getId()))
+		if (TileHazardMappings.isDangerGraphics(gfxId))
 		{
 			dangerGraphics.add(go);
 		}
@@ -344,6 +381,11 @@ public class Plugin1Plugin extends Plugin
 		if (activePrayerStyle != null && tick >= styleExpireTick)
 		{
 			activePrayerStyle = null;
+		}
+
+		if (config.prayerIndicators())
+		{
+			scanJadAnimations();
 		}
 
 		pruneProjectiles(seenPrayerProjectiles);
@@ -454,6 +496,48 @@ public class Plugin1Plugin extends Plugin
 		return WorldPoint.fromLocalInstance(client, lp);
 	}
 
+	/**
+	 * Poll Jad NPCs each tick in case {@link AnimationChanged} was missed (instances /
+	 * multi-Jad Inferno waves). Dedupes per NPC index + animation id.
+	 */
+	private void scanJadAnimations()
+	{
+		List<NPC> npcs = client.getNpcs();
+		if (npcs == null || npcs.isEmpty())
+		{
+			return;
+		}
+
+		Set<Integer> alive = new HashSet<>();
+		for (NPC npc : npcs)
+		{
+			if (!BossAttackMappings.isJadNpc(npc.getId()))
+			{
+				continue;
+			}
+
+			int index = npc.getIndex();
+			alive.add(index);
+			int animationId = npc.getAnimation();
+			Integer last = jadLastHandledAnim.get(index);
+			if (last != null && last == animationId)
+			{
+				continue;
+			}
+			jadLastHandledAnim.put(index, animationId);
+
+			PrayerStyle style = BossAttackMappings.styleForAnimation(animationId);
+			if (style == null)
+			{
+				continue;
+			}
+
+			activateStyle(style, BossAttackMappings.displayTicksForAnimation(animationId));
+		}
+
+		jadLastHandledAnim.keySet().retainAll(alive);
+	}
+
 	private void activateStyle(PrayerStyle style, int ticksUntilImpact)
 	{
 		// Keep icon visible at least 2 ticks so it remains through hit timing.
@@ -468,6 +552,7 @@ public class Plugin1Plugin extends Plugin
 		activePrayerStyle = null;
 		styleExpireTick = 0;
 		seenPrayerProjectiles.clear();
+		jadLastHandledAnim.clear();
 	}
 
 	private void clearTileState()
