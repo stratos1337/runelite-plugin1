@@ -11,6 +11,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.overlay.OverlayManager;
 
 @Slf4j
 @PluginDescriptor(
@@ -24,15 +25,23 @@ public class Plugin1Plugin extends Plugin
 	@Inject
 	private Plugin1Config config;
 
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private Plugin1PrayerOverlay prayerOverlay;
+
 	@Override
 	protected void startUp() throws Exception
 	{
+		overlayManager.add(prayerOverlay);
 		log.debug("Plugin1 started!");
 	}
 
 	@Override
 	protected void shutDown() throws Exception
 	{
+		overlayManager.remove(prayerOverlay);
 		log.debug("Plugin1 stopped!");
 	}
 
