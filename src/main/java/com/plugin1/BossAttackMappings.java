@@ -3,7 +3,8 @@ package com.plugin1;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import net.runelite.api.AnimationID;
+import net.runelite.api.gameval.AnimationID;
+import net.runelite.api.gameval.SpotanimID;
 
 /**
  * Data-driven boss attack → {@link PrayerStyle} maps.
@@ -26,6 +27,15 @@ final class BossAttackMappings
 	/** Sotetseg melee queue (~6t in Microbot helpers). */
 	static final int SOTETSEG_MELEE_DISPLAY_TICKS = 6;
 
+	/** Mad Angel smite: charge then same-tick Magic pray (wiki ~4t to first strike). */
+	static final int MAD_ANGEL_SMITE_DISPLAY_TICKS = 10;
+
+	/** Mad Angel enraged smite: three strikes (≈4t then +2t after first). */
+	static final int MAD_ANGEL_SMITE_ENRAGED_DISPLAY_TICKS = 14;
+
+	/** Mad Angel sweep cleave delay (6t normal / 4t enrage). */
+	static final int MAD_ANGEL_SWEEP_DISPLAY_TICKS = 8;
+
 	private static final Map<Integer, PrayerStyle> ANIMATION_STYLES;
 	private static final Map<Integer, Integer> ANIMATION_DISPLAY_TICKS;
 	private static final Map<Integer, PrayerStyle> PROJECTILE_STYLES;
@@ -40,8 +50,8 @@ final class BossAttackMappings
 		// TzTok-Jad
 		putAnim(anim, animTicks, 2652, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS); // TZTOK_JAD_RANGE
 		putAnim(anim, animTicks, 2655, PrayerStyle.MELEE, JAD_ANIM_DISPLAY_TICKS);
-		putAnim(anim, animTicks, AnimationID.TZTOK_JAD_MAGIC_ATTACK, PrayerStyle.MAGIC, JAD_ANIM_DISPLAY_TICKS); // 2656
-		putAnim(anim, animTicks, AnimationID.TZTOK_JAD_RANGE_ATTACK, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS); // 2652
+		putAnim(anim, animTicks, net.runelite.api.AnimationID.TZTOK_JAD_MAGIC_ATTACK, PrayerStyle.MAGIC, JAD_ANIM_DISPLAY_TICKS); // 2656
+		putAnim(anim, animTicks, net.runelite.api.AnimationID.TZTOK_JAD_RANGE_ATTACK, PrayerStyle.MISSILES, JAD_ANIM_DISPLAY_TICKS); // 2652
 
 		// JalTok-Jad
 		putAnim(anim, animTicks, 7590, PrayerStyle.MELEE, JAD_ANIM_DISPLAY_TICKS);
@@ -147,12 +157,36 @@ final class BossAttackMappings
 		proj.put(1663, PrayerStyle.MISSILES);
 
 		// --- Demonic Gorillas (Confirmed) ---
-		putAnim(anim, animTicks, AnimationID.DEMONIC_GORILLA_MAGIC_ATTACK, PrayerStyle.MAGIC, DEFAULT_ANIM_DISPLAY_TICKS); // 7225
-		putAnim(anim, animTicks, AnimationID.DEMONIC_GORILLA_MELEE_ATTACK, PrayerStyle.MELEE, DEFAULT_ANIM_DISPLAY_TICKS); // 7226
-		putAnim(anim, animTicks, AnimationID.DEMONIC_GORILLA_RANGED_ATTACK, PrayerStyle.MISSILES, DEFAULT_ANIM_DISPLAY_TICKS); // 7227
+		putAnim(anim, animTicks, net.runelite.api.AnimationID.DEMONIC_GORILLA_MAGIC_ATTACK, PrayerStyle.MAGIC, DEFAULT_ANIM_DISPLAY_TICKS); // 7225
+		putAnim(anim, animTicks, net.runelite.api.AnimationID.DEMONIC_GORILLA_MELEE_ATTACK, PrayerStyle.MELEE, DEFAULT_ANIM_DISPLAY_TICKS); // 7226
+		putAnim(anim, animTicks, net.runelite.api.AnimationID.DEMONIC_GORILLA_RANGED_ATTACK, PrayerStyle.MISSILES, DEFAULT_ANIM_DISPLAY_TICKS); // 7227
 		proj.put(1304, PrayerStyle.MAGIC);
 		proj.put(1302, PrayerStyle.MISSILES);
 		// TODO: boulder 856 is AOE dodge, not a protection style.
+
+		// --- Mad Angel (Confirmed via RuneLite gameval AnimationID / SpotanimID) ---
+		// Styles are Melee + Magic only — no Ranged attack on this boss (wiki + gamevals).
+		// NPC ids: 16305–16315 (quest / cathedral variants).
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_MELEE, PrayerStyle.MELEE, DEFAULT_ANIM_DISPLAY_TICKS); // 4589
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SMITE, PrayerStyle.MAGIC, MAD_ANGEL_SMITE_DISPLAY_TICKS); // 4590 — same-tick Magic pray
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SMITE_ENRAGED, PrayerStyle.MAGIC, MAD_ANGEL_SMITE_ENRAGED_DISPLAY_TICKS); // 8543
+		// Sweep cleave (dodge preferred; Protect Melee mitigates if hit)
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_01, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14429
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_02, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14430
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_LEFT, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14431
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_01, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14433
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_02, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14434
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_RIGHT, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14435
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_ENRAGED_01, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14437
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_ENRAGED_02, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14438
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_LEFT_ENRAGED, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14439
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_ENRAGED_01, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14440
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_ENRAGED_02, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14441
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_LEFT_RIGHT_ENRAGED, PrayerStyle.MELEE, MAD_ANGEL_SWEEP_DISPLAY_TICKS); // 14442
+		// Blast / bomb — Protect Magic vs explosion; prefer projectile when present
+		putAnim(anim, animTicks, AnimationID.NPC_MAD_ANGEL_ATTACK_BOMB_THROW, PrayerStyle.MAGIC, DEFAULT_ANIM_DISPLAY_TICKS); // 14443
+		proj.put(SpotanimID.VFX_MAD_ANGEL_ATTACK_BOMB_THROW_PROJECTILE, PrayerStyle.MAGIC); // 4015
+		// Reset / VFX-only anims intentionally omitted (sweep reset 14432/14436, smite VFX 8542/8544).
 
 		// --- Cerberus (Plugin-sourced) ---
 		putAnim(anim, animTicks, 4492, PrayerStyle.MELEE, DEFAULT_ANIM_DISPLAY_TICKS);

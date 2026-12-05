@@ -57,6 +57,27 @@ public class BossAttackMappingsTest
 	}
 
 	@Test
+	public void madAngelMeleeAndMagicOnly()
+	{
+		// Confirmed gameval AnimationID / SpotanimID — Melee + Magic; no Ranged style exists.
+		assertEquals(PrayerStyle.MELEE, BossAttackMappings.styleForAnimation(
+			net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_MELEE));
+		assertEquals(PrayerStyle.MAGIC, BossAttackMappings.styleForAnimation(
+			net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_SMITE));
+		assertEquals(PrayerStyle.MAGIC, BossAttackMappings.styleForAnimation(
+			net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_SMITE_ENRAGED));
+		assertEquals(PrayerStyle.MELEE, BossAttackMappings.styleForAnimation(
+			net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_SWEEP_RIGHT_01));
+		assertEquals(PrayerStyle.MAGIC, BossAttackMappings.styleForAnimation(
+			net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_BOMB_THROW));
+		assertEquals(PrayerStyle.MAGIC, BossAttackMappings.styleForProjectile(
+			net.runelite.api.gameval.SpotanimID.VFX_MAD_ANGEL_ATTACK_BOMB_THROW_PROJECTILE));
+		assertEquals(Integer.valueOf(BossAttackMappings.MAD_ANGEL_SMITE_DISPLAY_TICKS),
+			Integer.valueOf(BossAttackMappings.displayTicksForAnimation(
+				net.runelite.api.gameval.AnimationID.NPC_MAD_ANGEL_ATTACK_SMITE)));
+	}
+
+	@Test
 	public void unknownIdsAreIgnored()
 	{
 		assertNull(BossAttackMappings.styleForAnimation(-1));
