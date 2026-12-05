@@ -16,22 +16,11 @@ public interface Plugin1Config extends Config
 	String overlaysSection = "overlays";
 
 	@ConfigItem(
-		keyName = "greeting",
-		name = "Welcome Greeting",
-		description = "The message to show to the user when they login",
-		position = 0
-	)
-	default String greeting()
-	{
-		return "Hello";
-	}
-
-	@ConfigItem(
 		keyName = "prayerIndicators",
-		name = "Prayer protection indicators",
+		name = "Prayer overlay",
 		description = "Show Protect from Melee / Magic / Missiles icon for known boss attack tells (Jad, Inferno, raids, etc.)",
 		section = overlaysSection,
-		position = 1
+		position = 0
 	)
 	default boolean prayerIndicators()
 	{
@@ -40,10 +29,10 @@ public interface Plugin1Config extends Config
 
 	@ConfigItem(
 		keyName = "tileIndicators",
-		name = "Tile movement indicators",
+		name = "Tile / movement indicators",
 		description = "Highlight dangerous / safe tiles for boss and slayer movement mechanics (acid, poison, tornadoes, etc.). Jad is prayer-only — no tile hazards are wired for Fight Caves / Inferno Jad.",
 		section = overlaysSection,
-		position = 2
+		position = 1
 	)
 	default boolean tileIndicators()
 	{

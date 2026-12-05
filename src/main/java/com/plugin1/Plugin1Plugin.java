@@ -52,6 +52,9 @@ public class Plugin1Plugin extends Plugin
 	/** How long mechanic-active anim keeps the player true-tile helper. */
 	private static final int MECHANIC_ACTIVE_TICKS = 25;
 
+	/** Hard-coded login greeting (not exposed as a config option). */
+	private static final String GREETING = "Hello";
+
 	@Inject
 	private Client client;
 
@@ -108,6 +111,16 @@ public class Plugin1Plugin extends Plugin
 	 * Belt-and-suspenders with {@link AnimationChanged} for Fight Caves / Inferno Jad.
 	 */
 	private final Map<Integer, Integer> jadLastHandledAnim = new HashMap<>();
+
+	/**
+	 * Latest Jad attack style taken from an animation tell (authoritative).
+	 * Used to accept matching projectile/GFX confirms and reject stale mismatched secondaries.
+	 */
+	@Nullable
+	private PrayerStyle lastJadAnimStyle;
+
+	/** Game tick when {@link #lastJadAnimStyle} was set. */
+	private int lastJadAnimTick;
 
 	@Override
 	protected void startUp() throws Exception
@@ -190,7 +203,7 @@ public class Plugin1Plugin extends Plugin
 	{
 		if (gameStateChanged.getGameState() == GameState.LOGGED_IN)
 		{
-			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Plugin1 says " + config.greeting(), null);
+			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "Plugin1 says " + GREETING, null);
 		}
 		if (gameStateChanged.getGameState() == GameState.LOGIN_SCREEN
 			|| gameStateChanged.getGameState() == GameState.HOPPING)
@@ -231,6 +244,7 @@ public class Plugin1Plugin extends Plugin
 		if (BossAttackMappings.isJadNpc(npc.getId()))
 		{
 			jadLastHandledAnim.put(npc.getIndex(), animationId);
+			recordJadAnimStyle(style);
 		}
 
 		int ticks = BossAttackMappings.displayTicksForAnimation(animationId);
@@ -247,13 +261,23 @@ public class Plugin1Plugin extends Plugin
 		{
 			int projectileId = projectile.getId();
 			PrayerStyle style = BossAttackMappings.styleForProjectile(projectileId);
+			int remainingCycles = projectile.getRemainingCycles();
 			// Jad spit (448/449) is often tile-aimed with no TargetActor — still pray it.
 			if (style != null && (BossAttackMappings.isJadProjectile(projectileId) || targetsLocalPlayer(projectile)))
 			{
-				int ticks = BossAttackMappings.isJadProjectile(projectileId)
-					? Math.max(cyclesToTicks(projectile.getRemainingCycles()), BossAttackMappings.JAD_ANIM_DISPLAY_TICKS)
-					: cyclesToTicks(projectile.getRemainingCycles());
-				activateStyle(style, ticks);
+				if (BossAttackMappings.isJadProjectile(projectileId))
+				{
+					// Use real travel time only — do not pad dying projectiles back up to a full
+					// Jad TTL (that re-arms stale spit-follow / range cues after prune).
+					if (acceptJadSecondaryCue(style, remainingCycles, client.getTickCount()))
+					{
+						activateStyle(style, cyclesToTicks(remainingCycles));
+					}
+				}
+				else
+				{
+					activateStyle(style, cyclesToTicks(remainingCycles));
+				}
 			}
 		}
 
@@ -327,10 +351,12 @@ public class Plugin1Plugin extends Plugin
 		int gfxId = go.getId();
 
 		// Fight Caves Jad ranged boulder is GFX 451 (TZHAAR_ROCK_SMASH), not a projectile.
+		// Only confirm/extend when it matches a recent range anim (or the active style) —
+		// late/stale rock-smash must not flip Magic → Missiles after a mage attack ends.
 		if (config.prayerIndicators())
 		{
 			PrayerStyle gfxStyle = BossAttackMappings.styleForGraphics(gfxId);
-			if (gfxStyle != null)
+			if (gfxStyle != null && acceptJadSecondaryCue(gfxStyle, Integer.MAX_VALUE, client.getTickCount()))
 			{
 				activateStyle(gfxStyle, BossAttackMappings.JAD_ANIM_DISPLAY_TICKS);
 			}
@@ -532,10 +558,90 @@ public class Plugin1Plugin extends Plugin
 				continue;
 			}
 
+			recordJadAnimStyle(style);
 			activateStyle(style, BossAttackMappings.displayTicksForAnimation(animationId));
 		}
 
 		jadLastHandledAnim.keySet().retainAll(alive);
+	}
+
+	private void recordJadAnimStyle(PrayerStyle style)
+	{
+		lastJadAnimStyle = style;
+		lastJadAnimTick = client.getTickCount();
+	}
+
+	/**
+	 * Jad projectile/GFX cues may confirm or extend a style, but must not prematurely switch to a
+	 * different style after an attack ends (e.g. spit-follow 449 / late GFX 451 → Missiles while
+	 * Magic was the last real attack). Animations remain authoritative and always apply ASAP.
+	 *
+	 * @param incoming style implied by the secondary cue
+	 * @param remainingCycles projectile remaining cycles, or {@link Integer#MAX_VALUE} for GFX
+	 * @param tick current game tick
+	 */
+	boolean acceptJadSecondaryCue(PrayerStyle incoming, int remainingCycles, int tick)
+	{
+		return shouldAcceptJadSecondary(
+			activePrayerStyle,
+			lastJadAnimStyle,
+			lastJadAnimTick,
+			incoming,
+			remainingCycles,
+			tick);
+	}
+
+	/**
+	 * Pure Jad secondary-cue gate (package-visible for unit tests).
+	 */
+	static boolean shouldAcceptJadSecondary(
+		@Nullable PrayerStyle activeStyle,
+		@Nullable PrayerStyle lastAnimStyle,
+		int lastAnimTick,
+		PrayerStyle incoming,
+		int remainingCycles,
+		int tick)
+	{
+		if (incoming == null)
+		{
+			return false;
+		}
+
+		// Dying / already-landed projectiles are stale — never re-arm a style from them.
+		if (remainingCycles <= 0)
+		{
+			return false;
+		}
+
+		int animAge = tick - lastAnimTick;
+		boolean recentMatchingAnim = lastAnimStyle == incoming
+			&& animAge >= 0
+			&& animAge <= BossAttackMappings.JAD_ANIM_DISPLAY_TICKS + BossAttackMappings.JAD_SECONDARY_GRACE_TICKS;
+		boolean recentDifferentAnim = lastAnimStyle != null
+			&& lastAnimStyle != incoming
+			&& animAge >= 0
+			&& animAge <= BossAttackMappings.JAD_ANIM_DISPLAY_TICKS + BossAttackMappings.JAD_SECONDARY_GRACE_TICKS;
+
+		// Confirm / extend the anim tell, or the same style already shown.
+		if (recentMatchingAnim || activeStyle == incoming)
+		{
+			return true;
+		}
+
+		// Mismatched secondary right after another Jad style's anim = premature flicker — hide gap.
+		if (recentDifferentAnim)
+		{
+			return false;
+		}
+
+		// Cold-start / anim-missed fallback: only fresh travel (or GFX sentinel) with a blank overlay.
+		if (activeStyle == null)
+		{
+			return remainingCycles > 30 || remainingCycles == Integer.MAX_VALUE;
+		}
+
+		// Do not let a secondary cue override a different active style (anim handles real switches).
+		return false;
 	}
 
 	private void activateStyle(PrayerStyle style, int ticksUntilImpact)
@@ -553,6 +659,8 @@ public class Plugin1Plugin extends Plugin
 		styleExpireTick = 0;
 		seenPrayerProjectiles.clear();
 		jadLastHandledAnim.clear();
+		lastJadAnimStyle = null;
+		lastJadAnimTick = 0;
 	}
 
 	private void clearTileState()

@@ -41,7 +41,7 @@ Jagex account login: follow [Using Jagex Accounts](https://github.com/runelite/r
 ### How to see tile indicators in-client
 
 1. Run `./gradlew run` and log in.
-2. Open **Configuration → Plugin1** and ensure **Tile movement indicators** is enabled (on by default).
+2. Open **Configuration → Plugin1** and ensure **Tile / movement indicators** is enabled (on by default). **Prayer overlay** is a separate toggle.
 3. Enter a wired fight (easiest smoke checks):
    - **Vorkath** — during acid phase, red tiles on pools + yellow player true tile; bomb shows a 3×3.
    - **Hydra** — poison splash / lightning tiles light up when specials fire.
@@ -49,7 +49,7 @@ Jagex account login: follow [Using Jagex Accounts](https://github.com/runelite/r
    - **Nightmare** — red spore footprints, green blossom/safe segments, cyan husks.
 4. Optional: enable **Developer Tools → Graphics objects / Game objects** to verify IDs against the overlays.
 
-Prayer overlay continues to work independently (top-left style icon). For **Jad**, enable **Prayer protection indicators** (on by default): icons fire from attack animations (2652/2655/2656 or Inferno 7590/7592/7593), spit projectiles 448/449 (even when not actor-targeted), and Fight Caves range GFX 451.
+Prayer overlay continues to work independently (top-left style icon). For **Jad**, enable **Prayer overlay** (on by default): icons fire ASAP from attack animations (2652/2655/2656 or Inferno 7590/7592/7593); matching spit projectiles 448/449 and Fight Caves range GFX 451 confirm/extend. Stale mismatched secondaries after an attack ends are ignored so the icon clears instead of flickering to the wrong style.
 
 Alternatively, enable Developer Mode in the RuneLite client and sideload the plugin from the Plugin Hub external plugins flow, or use `./gradlew shadowJar` and load the built jar.
 
