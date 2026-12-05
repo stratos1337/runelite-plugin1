@@ -39,6 +39,7 @@ import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -128,6 +129,7 @@ public class Plugin1Plugin extends Plugin
 		clearActiveStyle();
 		clearTileState();
 		prayerOverlay.preloadSprites();
+		applyPrayerOverlayPlacement(/* resetDragOverrides */ false);
 		overlayManager.add(prayerOverlay);
 		overlayManager.add(tileOverlay);
 		log.debug("Plugin1 started!");
@@ -210,6 +212,20 @@ public class Plugin1Plugin extends Plugin
 		{
 			clearActiveStyle();
 			clearTileState();
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!"plugin1".equals(event.getGroup()))
+		{
+			return;
+		}
+		if ("prayerOverlayPlacement".equals(event.getKey()))
+		{
+			// New snap corner should win over a previous Alt-drag offset.
+			applyPrayerOverlayPlacement(/* resetDragOverrides */ true);
 		}
 	}
 
@@ -436,6 +452,21 @@ public class Plugin1Plugin extends Plugin
 	Plugin1Config provideConfig(ConfigManager configManager)
 	{
 		return configManager.getConfig(Plugin1Config.class);
+	}
+
+	/**
+	 * Apply the configured snap corner. When {@code resetDragOverrides} is true (user changed the
+	 * placement setting), clear OverlayManager-persisted preferred location/position so the new
+	 * corner takes effect. On startup, leave any saved Alt-drag position intact.
+	 */
+	private void applyPrayerOverlayPlacement(boolean resetDragOverrides)
+	{
+		prayerOverlay.applyPlacement(config.prayerOverlayPlacement());
+		if (resetDragOverrides)
+		{
+			overlayManager.resetOverlay(prayerOverlay);
+			prayerOverlay.applyPlacement(config.prayerOverlayPlacement());
+		}
 	}
 
 	private void trackObject(GameObject object)

@@ -4,7 +4,7 @@ A sideloadable RuneLite plugin starter scaffolded from the official [example-plu
 
 ## Features
 
-- **Prayer protection overlay** — top-left Protect from Melee / Magic / Missiles icon on known boss attack anims/projectiles (incl. Fight Caves TzTok-Jad + Inferno JalTok-Jad).
+- **Prayer protection overlay** — Protect from Melee / Magic / Missiles icon on known boss attack anims/projectiles (incl. Fight Caves TzTok-Jad + Inferno JalTok-Jad). **Movable:** pick a snap corner in config, or hold **Alt and drag**; RuneLite saves the position. Enable **Prayer overlay preview** to drag between attacks. Tile overlays stay world-fixed.
 - **Tile movement indicators** (`OverlayLayer.ABOVE_SCENE`) — highlights dangerous / safe tiles for boss and slayer movement mechanics while they are active. **Jad is prayer-only** — there are no tile hazard overlays for Fight Caves / Inferno Jad (the fight is overhead-prayer based).
 
 ### Tile mechanics currently wired
@@ -49,7 +49,7 @@ Jagex account login: follow [Using Jagex Accounts](https://github.com/runelite/r
    - **Nightmare** — red spore footprints, green blossom/safe segments, cyan husks.
 4. Optional: enable **Developer Tools → Graphics objects / Game objects** to verify IDs against the overlays.
 
-Prayer overlay continues to work independently (top-left style icon). For **Jad**, enable **Prayer overlay** (on by default): icons fire ASAP from attack animations (2652/2655/2656 or Inferno 7590/7592/7593); matching spit projectiles 448/449 and Fight Caves range GFX 451 confirm/extend. Stale mismatched secondaries after an attack ends are ignored so the icon clears instead of flickering to the wrong style.
+Prayer overlay continues to work independently. Placement: **Configuration → Plugin1 → Prayer overlay placement**, or **Alt-drag** (persisted by RuneLite). For **Jad**, enable **Prayer overlay** (on by default): icons fire ASAP from attack animations (2652/2655/2656 or Inferno 7590/7592/7593); matching spit projectiles 448/449 and Fight Caves range GFX 451 confirm/extend. Stale mismatched secondaries after an attack ends are ignored so the icon clears instead of flickering to the wrong style.
 
 Alternatively, enable Developer Mode in the RuneLite client and sideload the plugin from the Plugin Hub external plugins flow, or use `./gradlew shadowJar` and load the built jar.
 
