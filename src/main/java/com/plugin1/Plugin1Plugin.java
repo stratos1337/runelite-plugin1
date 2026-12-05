@@ -1,10 +1,14 @@
 package com.plugin1;
 
 import com.google.inject.Provides;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nullable;
 import javax.inject.Inject;
 import lombok.Getter;
@@ -12,13 +16,24 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
+import net.runelite.api.GraphicsObject;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
+import net.runelite.api.TileObject;
+import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.AnimationChanged;
+import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.GameObjectDespawned;
+import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.GraphicsObjectCreated;
+import net.runelite.api.events.NpcDespawned;
+import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -32,6 +47,9 @@ import net.runelite.client.ui.overlay.OverlayManager;
 )
 public class Plugin1Plugin extends Plugin
 {
+	/** How long mechanic-active anim keeps the player true-tile helper. */
+	private static final int MECHANIC_ACTIVE_TICKS = 25;
+
 	@Inject
 	private Client client;
 
@@ -44,6 +62,9 @@ public class Plugin1Plugin extends Plugin
 	@Inject
 	private Plugin1PrayerOverlay prayerOverlay;
 
+	@Inject
+	private Plugin1TileOverlay tileOverlay;
+
 	/** Active protection style for the overlay; null when nothing to show. */
 	@Getter
 	@Nullable
@@ -52,15 +73,41 @@ public class Plugin1Plugin extends Plugin
 	/** Game tick when {@link #activePrayerStyle} should clear. */
 	private int styleExpireTick;
 
-	/** Deduplicate {@link ProjectileMoved} (fires every move). */
-	private final Set<Projectile> seenProjectiles =
+	/** Deduplicate {@link ProjectileMoved} (fires every move) — prayer path. */
+	private final Set<Projectile> seenPrayerProjectiles =
 		Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** Deduplicate tile-hazard projectiles. */
+	private final Set<Projectile> seenTileProjectiles =
+		Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** Timed ground hazards from projectiles / GFX / mechanic helpers. */
+	private final List<TileHazard> timedHazards = new ArrayList<>();
+
+	/** Persistent object hazards keyed by the tile object instance. */
+	private final Map<TileObject, TileHazard> objectHazards = new ConcurrentHashMap<>();
+
+	/** NPCs whose true tile is outlined. */
+	private final Set<NPC> dangerNpcs = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** Graphics objects that mark dangerous tiles while unfinished. */
+	private final Set<GraphicsObject> dangerGraphics =
+		Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** Tick until which player true-tile helper stays on (Woox / nados / etc.). */
+	private int mechanicActiveUntilTick;
+
+	/** Last Olm phase-power chat cue (informational; hazards still from projectiles). */
+	@Nullable
+	private String olmPowerHint;
 
 	@Override
 	protected void startUp() throws Exception
 	{
 		clearActiveStyle();
+		clearTileState();
 		overlayManager.add(prayerOverlay);
+		overlayManager.add(tileOverlay);
 		log.debug("Plugin1 started!");
 	}
 
@@ -68,9 +115,65 @@ public class Plugin1Plugin extends Plugin
 	protected void shutDown() throws Exception
 	{
 		overlayManager.remove(prayerOverlay);
+		overlayManager.remove(tileOverlay);
 		clearActiveStyle();
-		seenProjectiles.clear();
+		clearTileState();
 		log.debug("Plugin1 stopped!");
+	}
+
+	/**
+	 * Snapshot of all tile highlights for the ground overlay (danger, safe, NPC, player).
+	 */
+	List<TileHazard> getTileHazards()
+	{
+		if (!config.tileIndicators())
+		{
+			return Collections.emptyList();
+		}
+
+		List<TileHazard> out = new ArrayList<>();
+		out.addAll(timedHazards);
+		out.addAll(objectHazards.values());
+
+		for (NPC npc : dangerNpcs)
+		{
+			WorldPoint wp = npcWorldPoint(npc);
+			if (wp != null)
+			{
+				out.add(new TileHazard(wp, 1, TileHazardKind.NPC_TRUE, Integer.MAX_VALUE));
+			}
+		}
+
+		for (GraphicsObject go : dangerGraphics)
+		{
+			if (go.finished())
+			{
+				continue;
+			}
+			LocalPoint lp = go.getLocation();
+			if (lp == null)
+			{
+				continue;
+			}
+			WorldPoint wp = WorldPoint.fromLocal(client, lp);
+			out.add(new TileHazard(wp, 1, TileHazardKind.DANGER, Integer.MAX_VALUE));
+		}
+
+		if (shouldShowPlayerTrueTile())
+		{
+			Player local = client.getLocalPlayer();
+			if (local != null)
+			{
+				WorldPoint wp = local.getWorldLocation();
+				if (wp != null)
+				{
+					out.add(new TileHazard(wp, 1, TileHazardKind.PLAYER_TRUE, Integer.MAX_VALUE));
+				}
+			}
+		}
+
+		addMuspahSafespot(out);
+		return out;
 	}
 
 	@Subscribe
@@ -84,7 +187,7 @@ public class Plugin1Plugin extends Plugin
 			|| gameStateChanged.getGameState() == GameState.HOPPING)
 		{
 			clearActiveStyle();
-			seenProjectiles.clear();
+			clearTileState();
 		}
 	}
 
@@ -98,6 +201,12 @@ public class Plugin1Plugin extends Plugin
 		}
 
 		int animationId = actor.getAnimation();
+
+		if (config.tileIndicators() && TileHazardMappings.isMechanicActiveAnimation(animationId))
+		{
+			mechanicActiveUntilTick = client.getTickCount() + MECHANIC_ACTIVE_TICKS;
+		}
+
 		PrayerStyle style = BossAttackMappings.styleForAnimation(animationId);
 		if (style == null)
 		{
@@ -112,24 +221,120 @@ public class Plugin1Plugin extends Plugin
 	public void onProjectileMoved(ProjectileMoved event)
 	{
 		Projectile projectile = event.getProjectile();
-		if (!seenProjectiles.add(projectile))
+
+		// Prayer path (deduped separately from tile path).
+		if (seenPrayerProjectiles.add(projectile))
+		{
+			PrayerStyle style = BossAttackMappings.styleForProjectile(projectile.getId());
+			if (style != null && targetsLocalPlayer(projectile))
+			{
+				activateStyle(style, cyclesToTicks(projectile.getRemainingCycles()));
+			}
+		}
+
+		if (!config.tileIndicators())
 		{
 			return;
 		}
 
-		PrayerStyle style = BossAttackMappings.styleForProjectile(projectile.getId());
-		if (style == null)
+		if (!seenTileProjectiles.add(projectile))
 		{
 			return;
 		}
 
-		if (!targetsLocalPlayer(projectile))
+		Integer aoe = TileHazardMappings.aoeSizeForProjectile(projectile.getId());
+		if (aoe == null)
 		{
 			return;
 		}
 
-		int ticks = cyclesToTicks(projectile.getRemainingCycles());
-		activateStyle(style, ticks);
+		WorldPoint target = projectile.getTargetPoint();
+		if (target == null)
+		{
+			return;
+		}
+
+		int landTick = client.getTickCount() + cyclesToTicks(projectile.getRemainingCycles());
+		int expire = landTick + TileHazardMappings.lingerTicksForProjectile(projectile.getId());
+		timedHazards.add(new TileHazard(target, aoe, TileHazardKind.DANGER, expire));
+	}
+
+	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
+	{
+		if (!config.tileIndicators())
+		{
+			return;
+		}
+		trackObject(event.getGameObject());
+	}
+
+	@Subscribe
+	public void onGameObjectDespawned(GameObjectDespawned event)
+	{
+		objectHazards.remove(event.getGameObject());
+	}
+
+	@Subscribe
+	public void onNpcSpawned(NpcSpawned event)
+	{
+		if (!config.tileIndicators())
+		{
+			return;
+		}
+		NPC npc = event.getNpc();
+		if (TileHazardMappings.isDangerNpc(npc.getId()))
+		{
+			dangerNpcs.add(npc);
+		}
+	}
+
+	@Subscribe
+	public void onNpcDespawned(NpcDespawned event)
+	{
+		dangerNpcs.remove(event.getNpc());
+	}
+
+	@Subscribe
+	public void onGraphicsObjectCreated(GraphicsObjectCreated event)
+	{
+		if (!config.tileIndicators())
+		{
+			return;
+		}
+		GraphicsObject go = event.getGraphicsObject();
+		if (TileHazardMappings.isDangerGraphics(go.getId()))
+		{
+			dangerGraphics.add(go);
+		}
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (event.getType() != ChatMessageType.GAMEMESSAGE)
+		{
+			return;
+		}
+		String msg = event.getMessage();
+		if (msg == null)
+		{
+			return;
+		}
+		// Olm phase power — informational; tile hazards still come from projectiles.
+		String lower = msg.toLowerCase();
+		if (lower.contains("power of acid"))
+		{
+			olmPowerHint = "Acid";
+		}
+		else if (lower.contains("power of flame"))
+		{
+			olmPowerHint = "Flame";
+		}
+		else if (lower.contains("power of crystal"))
+		{
+			olmPowerHint = "Crystal";
+		}
 	}
 
 	@Subscribe
@@ -141,13 +346,21 @@ public class Plugin1Plugin extends Plugin
 			activePrayerStyle = null;
 		}
 
-		Iterator<Projectile> it = seenProjectiles.iterator();
-		while (it.hasNext())
+		pruneProjectiles(seenPrayerProjectiles);
+		pruneProjectiles(seenTileProjectiles);
+
+		timedHazards.removeIf(h -> h.isExpired(tick));
+
+		dangerGraphics.removeIf(GraphicsObject::finished);
+
+		if (tick >= mechanicActiveUntilTick)
 		{
-			if (it.next().getRemainingCycles() <= 0)
-			{
-				it.remove();
-			}
+			mechanicActiveUntilTick = 0;
+		}
+
+		if (olmPowerHint != null)
+		{
+			log.debug("Olm phase power: {}", olmPowerHint);
 		}
 	}
 
@@ -155,6 +368,90 @@ public class Plugin1Plugin extends Plugin
 	Plugin1Config provideConfig(ConfigManager configManager)
 	{
 		return configManager.getConfig(Plugin1Config.class);
+	}
+
+	private void trackObject(GameObject object)
+	{
+		int id = object.getId();
+		Integer dangerAoe = TileHazardMappings.aoeSizeForDangerObject(id);
+		if (dangerAoe != null)
+		{
+			WorldPoint wp = WorldPoint.fromLocalInstance(client, object.getLocalLocation());
+			objectHazards.put(object, new TileHazard(wp, dangerAoe, TileHazardKind.DANGER, Integer.MAX_VALUE));
+			return;
+		}
+		Integer safeAoe = TileHazardMappings.aoeSizeForSafeObject(id);
+		if (safeAoe != null)
+		{
+			WorldPoint wp = WorldPoint.fromLocalInstance(client, object.getLocalLocation());
+			objectHazards.put(object, new TileHazard(wp, safeAoe, TileHazardKind.SAFE, Integer.MAX_VALUE));
+		}
+	}
+
+	private boolean shouldShowPlayerTrueTile()
+	{
+		if (mechanicActiveUntilTick > client.getTickCount())
+		{
+			return true;
+		}
+		// Keep Woox helper while Vorkath acid pools are on the ground.
+		for (TileHazard h : objectHazards.values())
+		{
+			if (h.getKind() == TileHazardKind.DANGER)
+			{
+				return true;
+			}
+		}
+		for (TileHazard h : timedHazards)
+		{
+			if (h.getKind() == TileHazardKind.DANGER)
+			{
+				return true;
+			}
+		}
+		return !dangerNpcs.isEmpty() || !dangerGraphics.isEmpty();
+	}
+
+	private void addMuspahSafespot(List<TileHazard> out)
+	{
+		int[] regions = client.getMapRegions();
+		if (regions == null)
+		{
+			return;
+		}
+		boolean inMuspah = false;
+		for (int region : regions)
+		{
+			if (region == TileHazardMappings.MUSPAH_SAFE_REGION)
+			{
+				inMuspah = true;
+				break;
+			}
+		}
+		if (!inMuspah)
+		{
+			return;
+		}
+
+		Player local = client.getLocalPlayer();
+		int plane = local != null ? local.getWorldLocation().getPlane() : 0;
+		WorldPoint safespot = WorldPoint.fromRegion(
+			TileHazardMappings.MUSPAH_SAFE_REGION,
+			TileHazardMappings.MUSPAH_SAFE_REGION_X,
+			TileHazardMappings.MUSPAH_SAFE_REGION_Y,
+			plane);
+		out.add(new TileHazard(safespot, 1, TileHazardKind.SAFE, Integer.MAX_VALUE, "Muspah dark"));
+	}
+
+	@Nullable
+	private WorldPoint npcWorldPoint(NPC npc)
+	{
+		LocalPoint lp = npc.getLocalLocation();
+		if (lp == null)
+		{
+			return null;
+		}
+		return WorldPoint.fromLocalInstance(client, lp);
 	}
 
 	private void activateStyle(PrayerStyle style, int ticksUntilImpact)
@@ -170,6 +467,18 @@ public class Plugin1Plugin extends Plugin
 	{
 		activePrayerStyle = null;
 		styleExpireTick = 0;
+		seenPrayerProjectiles.clear();
+	}
+
+	private void clearTileState()
+	{
+		seenTileProjectiles.clear();
+		timedHazards.clear();
+		objectHazards.clear();
+		dangerNpcs.clear();
+		dangerGraphics.clear();
+		mechanicActiveUntilTick = 0;
+		olmPowerHint = null;
 	}
 
 	private boolean targetsLocalPlayer(Projectile projectile)
@@ -188,6 +497,18 @@ public class Plugin1Plugin extends Plugin
 
 		Actor target = projectile.getTargetActor();
 		return target == local;
+	}
+
+	private static void pruneProjectiles(Set<Projectile> set)
+	{
+		Iterator<Projectile> it = set.iterator();
+		while (it.hasNext())
+		{
+			if (it.next().getRemainingCycles() <= 0)
+			{
+				it.remove();
+			}
+		}
 	}
 
 	static int cyclesToTicks(int remainingCycles)
